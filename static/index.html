@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RL-Blackjack · Q-Learning (Rodrigues Jr &amp; Ottoni, 2020)</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Ir para o conteúdo principal</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div>
+        <h1 id="main-content" tabindex="-1">RL-Blackjack — Q-Learning</h1>
+        <p class="subtitle">
+          Reprodução de <strong>Rodrigues Jr &amp; Ottoni (2020)</strong> · 18 estados (soma 4 a 21) · 2 ações (Comprar / Parar)
+        </p>
+      </div>
+      <div class="header-badges">
+        <span class="badge badge-neutral" id="config-badge">α = 0.30 · γ = 0.15 · ε = 0.01</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+  <main class="dashboard">
+    <!-- Coluna esquerda: Mesa, Controles, Hiperparâmetros, Métricas e Épocas -->
+    <div class="col-left">
+      <section class="panel" aria-labelledby="table-heading">
+        <div class="panel-header">
+          <h2 id="table-heading">Mesa do Blackjack</h2>
+          <span id="round-outcome" class="outcome-pill outcome-active">Em andamento</span>
+        </div>
+
+        <div class="blackjack-felt">
+          <div class="hand-row">
+            <div class="hand-meta">
+              <span class="hand-label">Dealer (Crupiê)</span>
+              <span class="hand-score" id="dealer-sum">0</span>
+            </div>
+            <div class="cards-container" id="dealer-cards" aria-label="Cartas do dealer"></div>
+          </div>
+
+          <div class="felt-divider" aria-hidden="true">
+            <span>Dealer compra até 16 · Para em 17+</span>
+          </div>
+
+          <div class="hand-row">
+            <div class="hand-meta">
+              <span class="hand-label">Agente (Estado s)</span>
+              <span class="hand-score hand-score-agent" id="agent-sum">0</span>
+            </div>
+            <div class="cards-container" id="agent-cards" aria-label="Cartas do agente"></div>
+          </div>
+        </div>
+
+        <div class="last-action-strip" id="last-action-strip">
+          <span>Clique em <strong>Próximo Passo</strong> ou <strong>Auto-Play</strong> para observar o agente aprendendo.</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="controls-heading">
+        <div class="panel-header">
+          <h2 id="controls-heading">Controles de Simulação</h2>
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="btn-step" class="btn btn-primary">Próximo Passo</button>
+          <button type="button" id="btn-episode" class="btn btn-secondary">1 Episódio</button>
+          <button type="button" id="btn-autoplay" class="btn btn-accent" aria-pressed="false">Auto-Play</button>
+          <button type="button" id="btn-reset" class="btn btn-danger">Zerar Matriz Q</button>
+        </div>
+
+        <div class="control-row">
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="speed-slider">Intervalo do Auto-Play</label>
+              <output id="speed-value" for="speed-slider">250 ms</output>
+            </div>
+            <input type="range" id="speed-slider" min="40" max="1200" step="20" value="250">
+          </div>
+        </div>
+
+        <div class="batch-row">
+          <span class="batch-label">Treinamento em lote:</span>
+          <div class="batch-buttons">
+            <button type="button" class="btn btn-outline btn-batch" data-episodes="50">+50 ep.</button>
+            <button type="button" class="btn btn-outline btn-batch" data-episodes="100">+100 ep.</button>
+            <button type="button" class="btn btn-outline btn-batch" data-episodes="500">+500 ep.</button>
+            <button type="button" class="btn btn-outline btn-batch" data-episodes="2000">+2000 ep.</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="params-heading">
+        <div class="panel-header">
+          <h2 id="params-heading">Parâmetros do Q-Learning</h2>
+        </div>
+
+        <div class="form-field">
+          <label for="preset-select">Combinações da literatura (Tabela 4 do artigo)</label>
+          <select id="preset-select"></select>
+        </div>
+
+        <div class="sliders-grid">
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="alpha-slider">Taxa de aprendizado (α)</label>
+              <output id="alpha-value" for="alpha-slider">0.30</output>
+            </div>
+            <input type="range" id="alpha-slider" min="0.01" max="1.00" step="0.01" value="0.30">
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="gamma-slider">Fator de desconto (γ)</label>
+              <output id="gamma-value" for="gamma-slider">0.15</output>
+            </div>
+            <input type="range" id="gamma-slider" min="0.00" max="1.00" step="0.01" value="0.15">
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="epsilon-slider">Exploração (ε-greedy)</label>
+              <output id="epsilon-value" for="epsilon-slider">0.01</output>
+            </div>
+            <input type="range" id="epsilon-slider" min="0.00" max="1.00" step="0.01" value="0.01">
+          </div>
+        </div>
+
+        <div class="params-footer">
+          <button type="button" id="btn-apply-config" class="btn btn-secondary">Aplicar Parâmetros</button>
+          <span class="hint-text">Padrão estimado via ANOVA + Scott-Knott: α = 0,30 e γ = 0,15.</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="metrics-heading">
+        <div class="panel-header">
+          <h2 id="metrics-heading">Desempenho Acumulado</h2>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Episódios</span>
+            <strong class="kpi-value" id="stat-episodes">0</strong>
+          </div>
+          <div class="kpi-card kpi-highlight">
+            <span class="kpi-label">Vitórias + Empates</span>
+            <strong class="kpi-value" id="stat-win-draw-rate">0,0%</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">V / E / D</span>
+            <strong class="kpi-value" id="stat-wdl">0 / 0 / 0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Atualizações Q</span>
+            <strong class="kpi-value" id="stat-steps">0</strong>
+          </div>
+        </div>
+
+        <figure class="chart-figure">
+          <svg id="performance-chart" class="chart-svg" viewBox="0 0 520 170" role="img" aria-label="Evolução da taxa acumulada de vitórias e empates ao longo dos episódios">
+            <line x1="42" y1="85" x2="504" y2="85" class="chart-ref-line"></line>
+            <text x="6" y="20" class="chart-axis-text">100%</text>
+            <text x="12" y="89" class="chart-axis-text">50%</text>
+            <text x="18" y="154" class="chart-axis-text">0%</text>
+            <polyline id="chart-line" class="chart-line" points=""></polyline>
+            <text id="chart-empty" x="270" y="90" text-anchor="middle" class="chart-empty-text">Execute episódios para visualizar a curva de aprendizado</text>
+          </svg>
+          <figcaption class="chart-caption">
+            Taxa acumulada de Vitórias + Empates (%) ao longo dos episódios (linha tracejada = 50%).
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="panel" aria-labelledby="epochs-heading">
+        <div class="panel-header">
+          <h2 id="epochs-heading">Protocolo de Épocas (Artigo)</h2>
+        </div>
+        <p class="section-desc">
+          Reproduz a Seção 4.1 e a Tabela 5: zera a matriz Q ao início de cada época e calcula a média de Vitórias + Empates por época sem alterar sua matriz Q principal.
+        </p>
+
+        <div class="epochs-controls">
+          <div class="inline-input">
+            <label for="epochs-count">Épocas</label>
+            <input type="number" id="epochs-count" min="1" max="100" value="10">
+          </div>
+          <div class="inline-input">
+            <label for="episodes-per-epoch">Episódios/época</label>
+            <input type="number" id="episodes-per-epoch" min="1" max="5000" value="100">
+          </div>
+          <button type="button" id="btn-run-epochs" class="btn btn-primary">Simular Épocas</button>
+          <button type="button" id="btn-epochs-50" class="btn btn-outline">10 × 50</button>
+          <button type="button" id="btn-epochs-100" class="btn btn-outline">10 × 100</button>
+        </div>
+
+        <div id="epochs-summary" class="epochs-summary" hidden></div>
+
+        <div tabindex="0" role="region" aria-labelledby="epochs-table-caption" class="table-wrapper epochs-table-wrapper" id="epochs-table-container" hidden>
+          <table class="data-table epochs-table">
+            <caption id="epochs-table-caption" class="visually-hidden">Resultados por época do experimento RL-Blackjack</caption>
+            <thead>
+              <tr>
+                <th scope="col">Época</th>
+                <th scope="col">Vitórias</th>
+                <th scope="col">Empates</th>
+                <th scope="col">Derrotas</th>
+                <th scope="col">Vit/Emp</th>
+                <th scope="col">Taxa</th>
+              </tr>
+            </thead>
+            <tbody id="epochs-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Coluna direita: Fórmula ao vivo + Matriz Q (18 x 2) -->
+    <div class="col-right">
+      <section class="panel" aria-labelledby="formula-heading">
+        <div class="panel-header">
+          <h2 id="formula-heading">Última Atualização — Equação (1)</h2>
+          <span id="delta-badge" class="delta-pill delta-neutral">Aguardando passo</span>
+        </div>
+
+        <div class="formula-box">
+          <div class="formula-template">
+            Q(s, a) &larr; Q(s, a) + α &middot; [ r + γ &middot; max<sub>a'</sub> Q(s', a') &minus; Q(s, a) ]
+          </div>
+          <div class="formula-live" id="formula-live">
+            Nenhuma atualização realizada ainda. Execute um passo para acompanhar o cálculo numérico.
+          </div>
+        </div>
+      </section>
+
+      <section class="panel q-panel" aria-labelledby="qmatrix-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="qmatrix-heading">Matriz Q (18 Estados &times; 2 Ações)</h2>
+            <p class="panel-sub">Célula destacada indica a última atualização; linha destacada indica o estado atual na mesa.</p>
+          </div>
+        </div>
+
+        <div tabindex="0" role="region" aria-labelledby="q-table-caption" class="table-wrapper q-table-wrapper">
+          <table class="data-table q-table">
+            <caption id="q-table-caption" class="visually-hidden">
+              Matriz Q de 18 estados (soma 4 a 21) por 2 ações (Comprar e Parar)
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Estado (s)</th>
+                <th scope="col">Q(s, Comprar)</th>
+                <th scope="col">Q(s, Parar)</th>
+                <th scope="col">Política π(s)</th>
+                <th scope="col">Visitas (C / P)</th>
+              </tr>
+            </thead>
+            <tbody id="q-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="legend-bar">
+          <span class="legend-item"><span class="swatch swatch-pos" aria-hidden="true"></span> Q &gt; 0 (reforço positivo)</span>
+          <span class="legend-item"><span class="swatch swatch-neg" aria-hidden="true"></span> Q &lt; 0 (penalidade)</span>
+          <span class="legend-item"><span class="swatch swatch-updated" aria-hidden="true"></span> Última célula atualizada</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Baseado em <strong>Rodrigues Junior, H. M. &amp; Ottoni, A. L. C. (2020)</strong> —
+      <em>Aplicação do Aprendizado por Reforço no Blackjack: Estudo de Caso de Estimação de Parâmetros</em>.
+    </p>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
